@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: agent
+    description: ReAct AI Agent operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /agent/run:
+    post:
+      operationId: runAgent
+      tags: [agent]
+      summary: Run the ReAct agent on a question (SSE stream)
+      description: |
+        Accepts a user question and streams back ReAct steps (Thought, Action, Observation, Answer)
+        as Server-Sent Events. Each event contains a step object.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentRunInput"
+      responses:
+        "200":
+          description: SSE stream of ReAct steps
+          content:
+            text/event-stream: {}
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentError"
+  /agent/sessions:
+    get:
+      operationId: listAgentSessions
+      tags: [agent]
+      summary: List past agent sessions
+      responses:
+        "200":
+          description: List of sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentSession"
+  /agent/sessions/{id}:
+    get:
+      operationId: getAgentSession
+      tags: [agent]
+      summary: Get a session with all its steps
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Session with steps
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentSessionWithSteps"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentError"
+    delete:
+      operationId: deleteAgentSession
+      tags: [agent]
+      summary: Delete a session
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentError"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +117,84 @@ components:
           type: string
       required:
         - status
-
+    AgentRunInput:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 1
+      required:
+        - question
+    AgentStep:
+      type: object
+      properties:
+        id:
+          type: integer
+        sessionId:
+          type: integer
+        type:
+          type: string
+          enum: [thought, action, observation, answer]
+        content:
+          type: string
+        tool:
+          type: ["string", "null"]
+        toolInput:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - sessionId
+        - type
+        - content
+        - createdAt
+    AgentSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        question:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - question
+        - status
+        - createdAt
+    AgentSessionWithSteps:
+      type: object
+      properties:
+        id:
+          type: integer
+        question:
+          type: string
+        status:
+          type: string
+          enum: [running, completed, failed]
+        createdAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentStep"
+      required:
+        - id
+        - question
+        - status
+        - createdAt
+        - steps
+    AgentError:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
